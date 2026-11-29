@@ -27,15 +27,18 @@ WEB_DIRECTORY = "./web"
 from .gh import nodes as _gh_nodes
 from .gh import long_video as _gh_long_video
 from .gh import prompt_optimizer as _gh_prompt_optimizer  # noqa: F401  (registers API routes)
+from .gh import latent_cache as _gh_latent_cache
 
 _GH_NODE_CLASSES = {
     "LanxiH3Studio": _gh_nodes.MiniMaxH3IntegrationGH,
     "LanxiH3LongVideo": _gh_long_video.MiniMaxH3LongVideoRunnerGH,
+    "LanxiH3LatentCache": _gh_latent_cache.LanxiH3LatentCache,
 }
 
 _GH_DISPLAY_NAMES = {
     "LanxiH3Studio": "MiniMaxH3长视频操作台（lanxi)",
     "LanxiH3LongVideo": "MiniMax-H3 长视频分段采样（lanxi）",
+    "LanxiH3LatentCache": "MiniMax H3 潜空间缓存（lanxi）",
 }
 
 NODE_CLASS_MAPPINGS = {

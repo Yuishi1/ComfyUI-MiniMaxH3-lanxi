@@ -568,6 +568,11 @@ class MiniMaxH3IntegrationGH(io.ComfyNode):
                     options=["match", "1.2x", "1.5x", "2x", "max"],
                     default="match",
                 ),
+                io.Combo.Input(
+                    "audio_mode",
+                    options=["lock_source", "reference_only", "native"],
+                    default="lock_source",
+                ),
                 io.String.Input("prompt", multiline=True, dynamic_prompts=True, default="", extra_dict={"hidden": True}),
                 _uploaded_media("first_frame", tooltip="Optional first frame", hidden=True),
                 _uploaded_media("last_frame", tooltip="Optional last frame", hidden=True),
@@ -588,7 +593,6 @@ class MiniMaxH3IntegrationGH(io.ComfyNode):
                 _uploaded_media("ref_audio_2", hidden=True),
                 _uploaded_media("ref_audio_3", hidden=True),
                 _hidden_combo("task_type", ["auto", "t2va", "i2va", "l2va", "fl2va", "ref2va", "hybrid"], "auto"),
-                _hidden_combo("audio_mode", ["native", "lock_source", "reference_only", "remix_source"], "lock_source"),
                 _hidden_float("audio_denoise_strength", 0.0, 0.0, 1.0, 0.01, 0.01),
                 # Match T8: 1 selects the first audio; 0 disables remapping.
                 _hidden_int("drive_audio_ordinal", 1, 0, 6),

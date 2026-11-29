@@ -39,6 +39,14 @@
       },
       "ref_image_size": {
         "name": "Reference image size"
+      },
+      "audio_mode": {
+        "name": "Audio reference",
+        "options": {
+          "lock_source": "Original audio output",
+          "reference_only": "Timbre reference",
+          "native": "Free generation"
+        }
       }
     },
     "outputs": {
@@ -85,6 +93,40 @@
       },
       "free_between_segments": {
         "name": "free cache between segments"
+      },
+      "release_after_run": {
+        "name": "运行后释放显存 / Release after run",
+        "tooltip": "运行结束后卸载全部模型、清空显存并回收内存。关闭可让连续多次运行更快，但会一直占用显存。"
+      },
+      "context_noise": {
+        "name": "Context noise"
+      },
+      "selflift": {
+        "name": "SelfLift progressive"
+      },
+      "selflift_scale": {
+        "name": "SelfLift scale"
+      },
+      "selflift_transition_step": {
+        "name": "SelfLift transition step"
+      },
+      "latent_cache": {
+        "name": "Latent cache"
+      },
+      "reload_tail": {
+        "name": "Reload cached tail"
+      },
+      "reset_tail_cache": {
+        "name": "Reset cache"
+      },
+      "latent_upscale": {
+        "name": "Output latent upscale"
+      },
+      "latent_upscale_scale": {
+        "name": "Output upscale scale"
+      },
+      "upscaler_model": {
+        "name": "Upscaler model"
       }
     },
     "outputs": {
@@ -102,6 +144,21 @@
       },
       "4": {
         "name": "segment_info"
+      }
+    }
+  },
+  "LanxiH3LatentCache": {
+    "name": "MiniMax H3 Latent Cache",
+    "inputs": {
+      "enable": {
+        "name": "Enable cache"
+      },
+      "cache_path": {
+        "name": "Cache file path"
+      },
+      "cache_version": {
+        "name": "缓存版本 / Cache version",
+        "tooltip": "读取哪一代缓存：0 = 最新一次生成的缓存（默认，和以前一样自动续接）；-1 = 上一份，-2 = 上上份，以此类推。本次结果不满意时，把它改成 -1 再跑即可从上一份缓存续接；新结果会保存为新的快照，不会覆盖历史快照。"
       }
     }
   }

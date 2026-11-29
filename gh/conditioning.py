@@ -258,11 +258,9 @@ def _encode_reference_audio(audio_vae, audio: dict):
 def _refmod_visual_block(mod, strength: float):
     """Build a video-shaped reference block for one visual RefMod.
 
-    The integrated node presents every RefMod as a ``<Video n>`` reference
-    (``mod_1`` -> ``<Video 1>`` and so on).  A still-image RefMod is therefore
-    widened to a single-frame video block: ``PackedLayout`` maps both to one
-    latent frame on the reference timeline, so the token layout is unchanged
-    while the prompt tag and the packed block agree.
+    Every visual RefMod is injected as a video-shaped latent reference.
+    A still-image RefMod is widened to a single-frame video block so the
+    packed layout stays valid.  No ``<Video n>`` prompt tag is assigned.
     """
     builder = getattr(mod, "ref_block", None)
     if not callable(builder):
@@ -329,6 +327,13 @@ def build_conditioning(
     ref_audios=None,
     ref_mods=None,
 ):
+    """Build conditioning.
+
+    RefMod latents stay in ``minimax_refs`` (latent-space injection is
+    unchanged) but never consume ``<Video n>`` ordinals: they are appended
+    after the source videos and are not referenced by prompt tags, so the
+    source video is always <Video 1>.
+    """
     if width % 32 or height % 32:
         raise ValueError("MiniMax H3 width and height must be divisible by 32")
     if not 0.0 <= audio_denoise_strength <= 1.0:
@@ -393,10 +398,8 @@ def build_conditioning(
     real_ref_blocks: list[dict] = []
     video_labels: list[str] = []
     audio_labels: list[str] = []
-    # Tag ordinals are dense and RefMods come first: mod_1 is always
-    # <Video 1>, mod_2 is always <Video 2>, regardless of uploaded reference
-    # videos.  Uploaded videos continue the sequence after the mods, so adding
-    # or removing a video never renumbers a RefMod tag.
+    # RefMod latents are injected but never occupy a <Video n> prompt tag;
+    # they are queued after source videos, so the source video is <Video 1>.
     video_tag_ordinals: list[int] = []
     active_mods = [
         (mod, float(strength))
@@ -418,7 +421,9 @@ def build_conditioning(
         )
         picture_labels.append(f"ref_image_{image_ordinal}")
 
-    mod_video_count = 0
+    # RefMods stay in conditioning via latent-space injection but never
+    # consume a <Video n> prompt tag (ordering/tagging only, latent unchanged).
+    deferred_refmods: list[tuple[dict, dict]] = []
     for mod_index, (mod, strength) in enumerate(active_mods, 1):
         block = _refmod_visual_block(mod, strength)
         if block is None:
@@ -432,11 +437,9 @@ def build_conditioning(
         frames, timestamps = _decode_refmod_frames(video_vae, block)
         if frames is None:
             continue
-        real_ref_items.append({"type": "video", "data": frames, "timestamps": timestamps})
-        real_ref_blocks.append(block)
-        video_labels.append(f"refmod:{name}")
-        mod_video_count += 1
-        video_tag_ordinals.append(mod_video_count)
+        deferred_refmods.append(
+            ({"type": "video", "data": frames, "timestamps": timestamps}, block)
+        )
 
     for index, (video_ordinal, frames) in enumerate(ref_video_entries, 1):
         if frames.ndim != 4 or frames.shape[0] < 5:
@@ -480,7 +483,14 @@ def build_conditioning(
             }
         )
         video_labels.append(f"ref_video_{video_ordinal}")
-        video_tag_ordinals.append(mod_video_count + index)
+        video_tag_ordinals.append(index)
+
+    # Untagged RefMods: latent stays in minimax_refs (real latent-space
+    # injection), but they come after the source videos and carry no
+    # <Video n> prompt tag, so <Video 1> always maps to the source video.
+    for ref_item, block in deferred_refmods:
+        real_ref_items.append(ref_item)
+        real_ref_blocks.append(block)
 
     encoded_source = None
     if drive_audio is not None:

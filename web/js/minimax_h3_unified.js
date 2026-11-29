@@ -265,7 +265,7 @@ Object.assign(DOM_TRANSLATIONS, {
     "strength": "\u5f3a\u5ea6",
     "copies": "\u4efd\u6570",
     "Auto <Video n>": "\u81ea\u52a8 <Video n>",
-    "Each added RefMod automatically occupies the next video tag": "\u6bcf\u4e2a RefMod \u81ea\u52a8\u5360\u7528\u4e0b\u4e00\u4e2a\u89c6\u9891\u6807\u7b7e",
+    "RefMods are injected in latent space (no video tag)": "RefMod \u4ee5\u6f5c\u7a7a\u95f4\u65b9\u5f0f\u6ce8\u5165\uff08\u4e0d\u5360\u7528\u89c6\u9891\u6807\u7b7e\uff09",
     "All RefMods are merged into the node's mods output": "RefMod \u5df2\u5408\u5e76\u4e3a\u8282\u70b9\u7684 mods \u8f93\u51fa",
     "Added automatically as": "\u5df2\u81ea\u52a8\u6dfb\u52a0\u6807\u7b7e",
     "RefMods only apply to All-purpose reference mode": "RefMod \u4ec5\u5728\u5168\u80fd\u53c2\u8003\u6a21\u5f0f\u751f\u6548",
@@ -649,9 +649,15 @@ function createPanel(node) {
       .ghh3-refmod-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
       .ghh3-refmod-meta{font-size:9px;color:#8298a9;white-space:nowrap}
       .ghh3-segbox{display:flex;flex-direction:column;gap:6px}
+      .ghh3-segwrap{display:grid;grid-template-columns:280px minmax(0,1fr);gap:8px;align-items:start}
       .ghh3-segtools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 6px;border:1px solid #334a5d;border-radius:7px;background:#111c27;font-size:10px;color:#aebdca}
       .ghh3-segtools label{display:flex;align-items:center;gap:3px;white-space:nowrap}
-      .ghh3-segtools select,.ghh3-segtools input{height:20px;background:#182633;color:#dbe8f1;border:1px solid #354b5d;border-radius:4px;font-size:10px;padding:0 3px;box-sizing:border-box}
+      .ghh3-segtools .ghh3-control{width:170px}
+      .ghh3-segtools .ghh3-control,.ghh3-segtools .ghh3-number{width:150px}
+      .ghh3-segrange select{width:56px}
+      .ghh3-segtools select,.ghh3-segtools input{height:22px;background:#182633;color:#dbe8f1;border:1px solid #354b5d;border-radius:4px;font-size:10px;padding:0 4px;box-sizing:border-box}
+      .ghh3-segtitle{font-size:11px;color:#0db5e8;border-bottom:1px solid #2a4353;padding-bottom:4px;margin-bottom:2px}
+      .ghh3-segrange{display:flex;align-items:center;gap:4px}
       .ghh3-segtools input[type=number]{width:44px}
       .ghh3-seglist{display:flex;flex-direction:column;gap:6px;max-height:none;overflow:visible;padding-right:2px}
       .ghh3-multi{display:block!important;height:auto!important;min-height:0}
@@ -661,7 +667,8 @@ function createPanel(node) {
       .ghh3-segthumb img{width:100%;height:100%;object-fit:cover;display:block}
       .ghh3-segthumb-video{background:#162633}
       .ghh3-segcard.active{border-color:#0aa4d6;box-shadow:0 0 0 1px rgba(10,164,214,.35) inset}
-      .ghh3-segcard.skipped{opacity:.62}
+      .ghh3-segcard.in-range{border-color:#0aa4d6;box-shadow:0 0 0 1px rgba(10,164,214,.28) inset;background:#122a36}
+      .ghh3-segcard.skipped{opacity:.35;border-color:#263746}
       .ghh3-seghead{display:flex;align-items:center;gap:6px;font-size:11px;color:#e7f0f7}
       .ghh3-segbadge{font-size:9px;padding:1px 4px;border-radius:4px;background:#26414f;color:#9fc2cf}
       .ghh3-segbadge.run{background:#134b3d;color:#8fe3c6}
@@ -772,7 +779,7 @@ function createPanel(node) {
     };
     const promptWidget = widget(node, "prompt"); hideWidget(widget(node, "main_mode")); hideWidget(promptWidget);
     for (const name of [
-        ...mediaSlots, "task_type", "audio_mode", "audio_denoise_strength",
+        ...mediaSlots, "task_type", "audio_denoise_strength",
         "drive_audio_ordinal",
         "strict_prompt_tags", "gh_state_json", "refmods_json", "segments_json",
     ]) hideWidget(widget(node, name));
@@ -1328,6 +1335,8 @@ function nodeColorToCss(value) {
         ? media.has("hybrid_audio")
         : allReferenceAudioCount() > 0 && Number(widget(node, "drive_audio_ordinal")?.value || 0) > 0;
     const syncAudioModeDefault = () => {
+        // Audio behaviour is controlled by the global Audio reference selector.
+        return;
         const mode = state.mode;
         if (audioModeAutoByMode[mode] !== false) {
             if (mode === "all_reference") {
@@ -1359,6 +1368,9 @@ function nodeColorToCss(value) {
         }
     };
     const syncAudioModeAfterMediaChange = (slot, previousAudioCount = null) => {
+        // Keep the user's global audio mode; the speaker only decides whether
+        // the video contributes <Audio 1>.
+        return;
         const affectsAudio = state.mode === "text_keyframes"
             ? slot === "hybrid_audio"
             : slot?.startsWith("ref_audio_") || slot?.startsWith("ref_video_");
@@ -1853,9 +1865,9 @@ function nodeColorToCss(value) {
     }
     syncMediaWidgets();
     // ── RefMods (merged "Load H3 RefMods") ──────────────────────────────────
-    // Rows are ordered: row 1 owns <Video 1>, row 2 owns <Video 2>, ...  Uploaded
-    // reference videos continue after them, matching the backend's dense
-    // video-tag numbering.
+    // Rows are ordered in latent space only: they do NOT own <Video n> tags.
+    // Uploaded reference videos are numbered from <Video 1>, matching the
+    // backend's conditioning (RefMods are latent-injected, never tagged).
     const refmodWidget = widget(node, "refmods_json");
     const mods = [];
     const refmodClamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -1864,9 +1876,8 @@ function nodeColorToCss(value) {
         if (!item || typeof item !== "object") return null;
         const name = String(item.name || "").trim().replaceAll("\\", "/");
         if (!name || name === "(none)" || name === "None") return null;
-        // Rows always own at least one <Video n> tag, so a bundle without any
-        // visual member cannot be a row (0 strength is rejected for the same
-        // reason: the backend would emit no tag while the panel counted one).
+        // Only visual bundles can be rows; a bundle without any visual member
+        // cannot be injected. 0 strength is rejected as it would not inject.
         const visuals = Number(item.visuals);
         if (visuals === 0) return null;
         const count = Number(item.count ?? item.visuals);
@@ -1927,23 +1938,13 @@ function nodeColorToCss(value) {
         syncSegmentsWidget();
     }
     syncSegmentsWidget();
-    const refVideoCount = () => videoSlots.reduce(
-        (count, slot) => count + (media.get(slot)?.kind === "video" ? 1 : 0), 0);
-    // RefMods own the beginning of the video sequence, so mod_1 is always
-    // <Video 1>. A bundle row can own several consecutive tags.
-    const modVideoTotal = () => mods.reduce((total, item) => total + (item.count || 1), 0);
-    const modTagStart = index => 1 + mods.slice(0, index)
-        .reduce((total, item) => total + (item.count || 1), 0);
-    const modTagText = index => {
-        const start = modTagStart(index);
-        const count = mods[index]?.count || 1;
-        return Array.from({ length: count }, (_, offset) => `<Video ${start + offset}>`).join(" ");
-    };
-    const modTagLabel = index => {
-        const start = modTagStart(index);
-        const count = mods[index]?.count || 1;
-        return count > 1 ? `<Video ${start}–${start + count - 1}>` : `<Video ${start}>`;
-    };
+    // RefMods are injected in latent space and own no <Video n> tag, so
+    // uploaded source videos start at <Video 1>. Kept at 0 so all the video
+    // ordinal math below stays uniform.
+    const modVideoTotal = () => 0;
+    // RefMod cards show a stable ordinal instead of a <Video n> tag because
+    // they are no longer referenced by prompt tags.
+    const modTagLabel = index => `RefMod ${index + 1}`;
     function nextSlot(kind) { const slots = kind === "image" ? imageSlots.slice(2) : kind === "video" ? videoSlots : audioSlots.slice(1); return slots.find(s => !media.has(s)); }
     function resolvedTaskType() {
         if (state.mode === "multi_segment") return "MULTI";
@@ -2047,7 +2048,7 @@ function nodeColorToCss(value) {
             if (state.mode === "all_reference" && s === "hybrid_audio") return false;
             return true;
         }).sort((a,b) => a[0].localeCompare(b[0]));
-        // RefMods own <Video 1>..<Video M>; uploaded videos keep the next slots.
+        // Uploaded source videos start at <Video 1>; RefMods own no video tag.
         const offset = kind === "video" && state.mode !== "text_keyframes" ? modVideoTotal() : 0;
         return `${prefix} ${list.findIndex(([s]) => s === slot) + 1 + offset}`;
     }
@@ -2084,25 +2085,14 @@ function nodeColorToCss(value) {
             return selected?.vacant ? null : selected || null;
         }
         const targetKind = kind === "picture" ? "image" : kind;
-        let modOffset = 0;
-        if (targetKind === "video" && state.mode !== "text_keyframes") {
-            // RefMods own <Video 1>..<Video M>; uploaded videos follow them.
-            let cursor = 1;
-            for (const mod of mods) {
-                const count = mod.count || 1;
-                if (ordinal >= cursor && ordinal < cursor + count) {
-                    return { kind: "video", mod: true, modName: mod.name, name: `refmod:${mod.name}` };
-                }
-                cursor += count;
-            }
-            modOffset = cursor - 1;
-        }
+        // RefMods are latent-injected and own no <Video n> tag, so <Video N>
+        // always maps to an uploaded source video (no RefMod offset).
         const entries = mediaSlots.map(slot => [slot, mediaEntryForOrder(slot)]).filter(([slot, entry]) => {
             if (entry?.kind !== targetKind) return false;
             if (state.mode === "all_reference" && ["first_frame", "last_frame", "hybrid_audio"].includes(slot)) return false;
             return state.mode !== "text_keyframes" || ["first_frame", "last_frame", "hybrid_audio"].includes(slot);
         }).sort((a, b) => a[0].localeCompare(b[0]));
-        const selected = entries[ordinal - 1 - modOffset]?.[1];
+        const selected = entries[ordinal - 1]?.[1];
         return selected?.vacant ? null : selected || null;
     };
     const refreshPromptMediaPreviews = (...changedEntries) => {
@@ -2158,47 +2148,26 @@ function nodeColorToCss(value) {
         setPromptWidget(node, prompt.value);
     }
     function insertRefModTag(index) {
-        if (!mods[index]) return;
-        insertPromptTagText(modTagText(index));
-        persistState();
+        // RefMods are latent-injected and have no <Video n> tag to insert.
+        // The card is still clickable for strength editing; nothing is written
+        // to the prompt.
     }
     function addRefMod(entry) {
         if (mods.length >= REFMOD_SLOTS) return;
         const row = normalizeModRow(entry);
         if (!row) return;
-        const count = row.count;
-        const tagsBefore = modVideoTotal();
-        // Appending a mod adds <Video tagsBefore+1>.. ; already uploaded videos
-        // move up by the row's tag count because RefMods own the first slots.
-        mods.push({ name: row.name, strength: 1, count });
-        // Switch first so the remapping below edits the reference-mode prompt
-        // (the keyframe prompt has no <Video n> tags by design).
+        // RefMods no longer own <Video n> tags, so adding one does not shift
+        // uploaded video ordinals and writes no prompt tag.
+        mods.push({ name: row.name, strength: 1, count: row.count });
         if (state.mode !== "all_reference") switchMode("all_reference");
-        const mappings = new Map();
-        for (let ordinal = tagsBefore + 1; ordinal <= tagsBefore + refVideoCount(); ordinal++) {
-            mappings.set(`video:${ordinal}`, ordinal + count);
-        }
-        applyPromptMediaMappings(mappings);
         syncModWidgets();
-        // Auto-bind: adding a mod immediately writes its video tag(s).
-        insertPromptTagText(modTagText(mods.length - 1));
         persistState();
         render();
     }
     function removeRefMod(index) {
         if (!mods[index]) return;
-        const count = mods[index].count || 1;
-        const start = modTagStart(index);
-        const totalBefore = modVideoTotal();
+        // Removing a latent-injected RefMod leaves video ordinals unchanged.
         mods.splice(index, 1);
-        const mappings = new Map();
-        for (let offset = 0; offset < count; offset++) {
-            mappings.set(`video:${start + offset}`, null);
-        }
-        for (let ordinal = start + count; ordinal <= totalBefore + refVideoCount(); ordinal++) {
-            mappings.set(`video:${ordinal}`, ordinal - count);
-        }
-        applyPromptMediaMappings(mappings);
         syncModWidgets();
         refreshPromptMediaPreviews();
         persistState();
@@ -3200,7 +3169,7 @@ function nodeColorToCss(value) {
         const after = promptMediaIdentityOrder();
         const mappings = new Map();
         for (const type of ["picture", "video", "audio"]) {
-            // Uploaded videos start after the RefMod-owned <Video 1..M> range.
+            // Uploaded videos start at <Video 1>; RefMods own no video tag.
             const offset = type === "video" && state.mode !== "text_keyframes" ? modVideoTotal() : 0;
             before[type].forEach((entry, index) => {
                 const nextIndex = after[type].indexOf(entry);
@@ -3499,7 +3468,6 @@ function nodeColorToCss(value) {
         d.onclick = () => choose(slot); d.onpointerenter = () => { hoverPasteSlot = slot; }; d.onpointerleave = () => { if (hoverPasteSlot === slot) hoverPasteSlot = undefined; }; d.ondragover = e => { e.preventDefault(); e.stopPropagation(); }; d.ondrop = e => { e.preventDefault(); e.stopPropagation(); accept(e.dataTransfer.files, slot); }; return d;
     }
     // ── long-video segment editor ─────────────────────────────────────────
-    const segmentModTags = seg => (seg.mods || []).reduce((total, item) => total + (item.count || 1), 0);
     const segmentUnmutedVideos = seg => (seg.videos || []).filter(item => !item.muted).length;
     // Continuation is carried in latent space; there is no automatic tail
     // keyframe any more, so only a user-supplied first frame shifts ordinals.
@@ -3507,18 +3475,14 @@ function nodeColorToCss(value) {
         + (segments[index]?.last_frame ? 1 : 0);
     const segmentHasKeyframe = index => segmentKeyframeCount(index) > 0;
     function segmentTagText(seg, index, kind, refIndex) {
-        const mods = segmentModTags(seg);
+        // RefMods are latent-injected and own no <Video n> tag, so uploaded
+        // videos start at <Video 1> and a mod inserts no prompt tag.
         if (kind === "first_frame") return "<Picture 1>";
         if (kind === "last_frame") return `<Picture ${seg.first_frame ? 2 : 1}>`;
         if (kind === "image") return `<Picture ${segmentKeyframeCount(index) + refIndex + 1}>`;
-        if (kind === "video") return `<Video ${mods + refIndex + 1}>`;
+        if (kind === "video") return `<Video ${refIndex + 1}>`;
         if (kind === "audio") return `<Audio ${segmentUnmutedVideos(seg) + refIndex + 1}>`;
-        if (kind === "mod") {
-            const start = 1 + (seg.mods || []).slice(0, refIndex)
-                .reduce((total, item) => total + (item.count || 1), 0);
-            const count = seg.mods?.[refIndex]?.count || 1;
-            return Array.from({ length: count }, (_, offset) => `<Video ${start + offset}>`).join(" ");
-        }
+        if (kind === "mod") return "";
         return "";
     }
     function insertIntoSegmentPrompt(seg, index, text) {
@@ -3725,7 +3689,7 @@ function nodeColorToCss(value) {
         const inRange = index + 1 >= segmentRange.start && index + 1 <= segmentRange.end;
         const card = make("div"); card.className = "ghh3-segcard";
         if (index === activeSegment) card.classList.add("active");
-        if (!inRange) card.classList.add("skipped");
+        if (!inRange) card.classList.add("skipped"); else card.classList.add("in-range");
         card.onclick = () => {
             if (activeSegment === index) return;
             activeSegment = index; persistState(); render(true);
@@ -3830,7 +3794,7 @@ function nodeColorToCss(value) {
                 syncSegmentsWidget(); persistState(); render(true);
             };
             const chip = segmentChip(
-                seg, index, `${t("Video")} ${segmentModTags(seg) + videoIndex + 1}`, item.name,
+                seg, index, `${t("Video")} ${videoIndex + 1}`, item.name,
                 () => insertIntoSegmentPrompt(seg, index, segmentTagText(seg, index, "video", videoIndex)),
                 () => {
                     seg.videos.splice(videoIndex, 1);
@@ -3954,10 +3918,6 @@ function nodeColorToCss(value) {
         ensureSegments();
         const box = make("div"); box.className = "ghh3-segbox";
         const tools = make("div"); tools.className = "ghh3-segtools";
-        const count = document.createElement("select");
-        for (let value = 1; value <= MAX_SEGMENTS; value += 1) count.appendChild(new Option(String(value), String(value)));
-        count.value = String(segments.length);
-        count.onchange = () => setSegmentCount(count.value);
         const start = document.createElement("select");
         const end = document.createElement("select");
         const refreshRangeOptions = () => {
@@ -3989,13 +3949,16 @@ function nodeColorToCss(value) {
         const label = (text, control) => {
             const wrap = document.createElement("label"); wrap.append(make("span", {}, text), control); return wrap;
         };
+        const count = document.createElement("select");
+        for (let value = 1; value <= MAX_SEGMENTS; value += 1) count.appendChild(new Option(String(value), String(value)));
+        count.value = String(segments.length);
+        count.onchange = () => setSegmentCount(count.value);
         tools.append(
             label(t("Segments"), count),
             label(t("Run range"), start),
             make("span", {}, "–"),
             end,
             label(t("Latent continuation"), latentToggle),
-            make("span", {}, t("carry the previous latent tail into the next segment")),
         );
         box.appendChild(tools);
         const list = make("div"); list.className = "ghh3-seglist";
@@ -4034,7 +3997,7 @@ function nodeColorToCss(value) {
             openRefModPicker(entry => addRefMod(entry));
         };
         head.append(title, add);
-        const hint = make("div", {}, t("Each added RefMod automatically occupies the next video tag"));
+        const hint = make("div", {}, t("RefMods are injected in latent space (no video tag)"));
         hint.className = "ghh3-modbox-hint";
         const grid = make("div"); grid.className = "ghh3-modgrid";
         mods.forEach((mod, index) => {
@@ -4042,7 +4005,7 @@ function nodeColorToCss(value) {
             const tag = make("span", {}, modTagLabel(index)); tag.className = "ghh3-modcard-tag";
             const name = make("div", {}, mod.name); name.className = "ghh3-modcard-name";
             const metaText = `${t("strength")} ${mod.strength.toFixed(2)}`
-                + ((mod.count || 1) > 1 ? ` · ${mod.count} <Video>` : "");
+                + ((mod.count || 1) > 1 ? ` · ${mod.count} ${t("copies")}` : "");
             const meta = make("div", {}, metaText);
             meta.className = "ghh3-modcard-meta";
             const strengthRow = make("div"); strengthRow.className = "ghh3-modrow";
@@ -4053,7 +4016,7 @@ function nodeColorToCss(value) {
                 mod.strength = Number(range.value);
                 value.textContent = `${Math.round(mod.strength * 100)}%`;
                 meta.textContent = `${t("strength")} ${mod.strength.toFixed(2)}`
-                    + ((mod.count || 1) > 1 ? ` · ${mod.count} <Video>` : "");
+                    + ((mod.count || 1) > 1 ? ` · ${mod.count} ${t("copies")}` : "");
                 syncModWidgets(); persistState();
             };
             range.onpointerdown = event => event.stopPropagation();
@@ -4193,7 +4156,7 @@ function nodeColorToCss(value) {
     window.addEventListener("dragover", captureMaterialDrop, true);
     window.addEventListener("drop", captureMaterialDrop, true);
     function fitMultiSegmentNode() {
-        if (state.mode !== "multi_segment" || fitPending) return;
+        if (fitPending) return;
         fitPending = true;
         requestAnimationFrame(() => {
             try {
@@ -4276,10 +4239,10 @@ function nodeColorToCss(value) {
             sanitizeHiddenInputs(this);
             for (const n of [
                 "main_mode", "prompt", "task_type", ...mediaSlots,
-                "audio_mode", "audio_denoise_strength",
+                "audio_denoise_strength",
                 "drive_audio_ordinal", "strict_prompt_tags",
                 "gh_state_json", "refmods_json", "segments_json",
-            ]) hideWidget(widget(node,n));
+                    ]) hideWidget(widget(node,n));
             normalizeIntWidget(node, "drive_audio_ordinal", 1, 0, 6);
             if (hook !== "onAdded") {
                 restoringState = true;
@@ -4376,6 +4339,7 @@ function nodeColorToCss(value) {
                 updateAdvancedVisibility();
                 render();
                 syncLayout(userHeight, true);
+                fitMultiSegmentNode();
                 if (currentRestoreEpoch === restoreEpoch) restoringState = false;
                 });
             }
@@ -4462,7 +4426,7 @@ function nodeColorToCss(value) {
 }
 
 app.registerExtension({
-    name: "goohai.minimax_h3_integration",
+    name: "lanxi.minimax_h3_integration",
     rh: {
         type: "nodes",
         nodes: RH_NODE_IDS,
@@ -4647,7 +4611,7 @@ const LANXI_TITLES = {
     LanxiH3LongVideo: "MiniMax-H3 长视频分段采样（lanxi）",
 };
 app.registerExtension({
-    name: "MiniMaxH3.LanxiTitles",
+    name: "lanxi.titles",
     beforeRegisterNodeDef(nodeType, nodeData) {
         if (!LANXI_TITLES[nodeData.name]) return;
         const previous = nodeType.prototype.onNodeCreated;
@@ -4661,7 +4625,7 @@ app.registerExtension({
 });
 
 app.registerExtension({
-    name: "MiniMaxH3.RefModLibrary",
+    name: "lanxi.refmod_library_disabled",
     beforeRegisterNodeDef(nodeType, nodeData) {
         return; // RefMod node UI belongs to the standalone RefMod pack, not this pack.
         if (!["MiniMaxH3RefModsLoader", "MiniMaxH3RefModsAxis"].includes(nodeData.name)) return;
@@ -4862,7 +4826,7 @@ function setupSlots(node) {
 }
 
 app.registerExtension({
-    name: "MiniMaxH3.AdditiveSlots",
+    name: "lanxi.additive_slots_disabled",
     beforeRegisterNodeDef(nodeType, nodeData) {
         return; // RefMod node UI belongs to the standalone RefMod pack, not this pack.
         if (["MiniMaxH3RefModsLoader", "MiniMaxH3RefModsAxis"].includes(nodeData.name)) {
@@ -4898,7 +4862,7 @@ function installRefModApply(nodeType) {
 }
 
 app.registerExtension({
-    name: "MiniMaxH3.ApplyCanvasCompatibility",
+    name: "lanxi.apply_canvas_disabled",
     beforeRegisterNodeDef(nodeType, nodeData) {
         return; // RefMod node UI belongs to the standalone RefMod pack, not this pack.
         if (nodeData.name === "MiniMaxH3RefModApply") installRefModApply(nodeType);
@@ -4918,7 +4882,7 @@ function updateLabels(node) {
 }
 
 app.registerExtension({
-    name: "MiniMaxH3.CreationLabels",
+    name: "lanxi.creation_labels_disabled",
     beforeRegisterNodeDef(nodeType, nodeData) {
         return; // RefMod node UI belongs to the standalone RefMod pack, not this pack.
         if (!["MiniMaxH3RefModExtract", "MiniMaxH3RefModMasterExtract"].includes(nodeData.name)) return;
@@ -4933,3 +4897,77 @@ app.registerExtension({
     }
 });
 
+app.registerExtension({
+    name: "lanxi.h3_latent_cache_ui",
+    beforeRegisterNodeDef(nodeType, nodeData) {
+        if (nodeData.name !== "LanxiH3LatentCache") return;
+        const previous = nodeType.prototype.onNodeCreated;
+        nodeType.prototype.onNodeCreated = function(...args) {
+            const result = previous?.apply(this, args);
+            // Workflows saved before cache_version existed restore it as null.
+            // Backend INT validation calls int(None), so normalize it here.
+            const versionWidget = this.widgets?.find(widget => widget.name === "cache_version");
+            if (versionWidget && (versionWidget.value === null || versionWidget.value === undefined)) {
+                versionWidget.value = 0;
+            }
+            if (this.__lanxiCacheButton) return result;
+            this.__lanxiCacheButton = this.addWidget("button", "清空缓存 / Clear cache", null, async () => {
+                const pathWidget = this.widgets?.find(widget => widget.name === "cache_path");
+                const path = String(pathWidget?.value || "");
+                try {
+                    const response = await api.fetchApi("/lanxi/h3-latent-cache/clear", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ path }),
+                    });
+                    const data = await response.json();
+                    if (!data.ok) throw new Error(data.error || "clear failed");
+                    const summary = data.removed ? "缓存已清空" : "没有缓存文件";
+                    const detail = data.path || path || "默认缓存位置";
+                    if (this.__lanxiCacheButton) {
+                        this.__lanxiCacheButton.name = data.removed ? "已清空 / Cleared" : "缓存不存在 / No cache";
+                    }
+                    this.setDirtyCanvas?.(true, true);
+                    console.log("[lanxi cache]", data);
+                    try {
+                        app.extensionManager.toast.add({
+                            severity: data.removed ? "success" : "info",
+                            summary,
+                            detail,
+                            life: 4000,
+                        });
+                    } catch (toastError) {
+                        alert(`${summary}\n${detail}`);
+                    }
+                } catch (error) {
+                    console.error("[lanxi cache]", error);
+                    const message = String(error?.message || error);
+                    if (this.__lanxiCacheButton) this.__lanxiCacheButton.name = "清空失败 / Clear failed";
+                    this.setDirtyCanvas?.(true, true);
+                    try {
+                        app.extensionManager.toast.add({
+                            severity: "error",
+                            summary: "清空缓存失败 / Clear failed",
+                            detail: message,
+                            life: 5000,
+                        });
+                    } catch (toastError) {
+                        alert(`清空缓存失败\n${message}`);
+                    }
+                }
+            });
+            return result;
+        };
+        // Restoring an older workflow applies widgets_values after onNodeCreated,
+        // which can set cache_version back to null; normalize again on configure.
+        const previousConfigure = nodeType.prototype.onConfigure;
+        nodeType.prototype.onConfigure = function(...args) {
+            const result = previousConfigure?.apply(this, args);
+            const versionWidget = this.widgets?.find(widget => widget.name === "cache_version");
+            if (versionWidget && (versionWidget.value === null || versionWidget.value === undefined)) {
+                versionWidget.value = 0;
+            }
+            return result;
+        };
+    },
+});

@@ -39,6 +39,14 @@
       },
       "ref_image_size": {
         "name": "Reference image size"
+      },
+      "audio_mode": {
+        "name": "音频参考模式",
+        "options": {
+          "lock_source": "原声输出",
+          "reference_only": "音色参考",
+          "native": "自由生成"
+        }
       }
     },
     "outputs": {
@@ -85,6 +93,40 @@
       },
       "free_between_segments": {
         "name": "分段间释放缓存"
+      },
+      "release_after_run": {
+        "name": "运行后释放显存",
+        "tooltip": "运行结束后卸载全部模型、清空显存并回收内存。关闭可让连续多次运行更快，但会一直占用显存。"
+      },
+      "context_noise": {
+        "name": "Context noise"
+      },
+      "selflift": {
+        "name": "SelfLift 一体采样"
+      },
+      "selflift_scale": {
+        "name": "SelfLift 放大"
+      },
+      "selflift_transition_step": {
+        "name": "SelfLift 过渡步数"
+      },
+      "latent_cache": {
+        "name": "潜空间缓存"
+      },
+      "reload_tail": {
+        "name": "载入缓存尾部"
+      },
+      "reset_tail_cache": {
+        "name": "清空缓存"
+      },
+      "latent_upscale": {
+        "name": "仅放大输出"
+      },
+      "latent_upscale_scale": {
+        "name": "输出放大倍数"
+      },
+      "upscaler_model": {
+        "name": "放大模型"
       }
     },
     "outputs": {
@@ -102,6 +144,21 @@
       },
       "4": {
         "name": "分段信息"
+      }
+    }
+  },
+  "LanxiH3LatentCache": {
+    "name": "MiniMax H3 潜空间缓存",
+    "inputs": {
+      "enable": {
+        "name": "开启缓存"
+      },
+      "cache_path": {
+        "name": "缓存文件位置"
+      },
+      "cache_version": {
+        "name": "缓存版本",
+        "tooltip": "读取哪一代缓存：0 = 最新一次生成的缓存（默认，和以前一样自动续接）；-1 = 上一份，-2 = 上上份，以此类推。本次结果不满意时，把它改成 -1 再跑即可从上一份缓存续接；新结果会保存为新的快照，不会覆盖历史快照。"
       }
     }
   }
